@@ -44,37 +44,31 @@ Acknowledgements
 The repository draws inspiration from the HLS Foundation repository and uses the IBM NASA Geospatial model (Prithvi).
 The EfficientNet-Unet implementation is based on the EfficientNet-PyTorch repository.
 
-                                                                                 -----------------------------------------------------
-
-#Small Training
+                                                                              
+#SMALL TRAINING
 
 1. Download miniconda
-
 wsl
 cd ~
-wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh #Installation completed: ‘Miniconda3-latest-Linux-x86_64.sh’ saved [162067098/162067098]
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh 
 bash Miniconda3-latest-Linux-x86_64.sh
 
 2. Repo cloning 
-
 git clone https://github.com/MaxWolf-01/sentinel2-landcover-classification.git
 cd sentinel2-landcover-classification
 
 3. Create env
-
 conda create -n s2lc python=3.10
 conda activate s2lc
 
 4. Install req
-
 pip install --upgrade pip
 pip install -r requirements.txt
 pip freeze > installed_requirements.txt
 
 5. Set PYTHONPATH (IMPORTANT)
- 
-export PYTHONPATH="$PYTHONPATH:$(pwd)"
-Make it permanent:
+ export PYTHONPATH="$PYTHONPATH:$(pwd)"
+# Make it permanent:
 echo 'export PYTHONPATH="$PYTHONPATH:$(pwd)"' >> ~/.bashrc
 
 # Important:  conda activate s2lc (Always activate in new terminal)
@@ -83,23 +77,21 @@ echo 'export PYTHONPATH="$PYTHONPATH:$(pwd)"' >> ~/.bashrc
 
 After getting client ID and secret
 
-export SH_CLIENT_ID="7ee72987-ddf9-47b5-b224-5785476d6ac7"
-export SH_CLIENT_SECRET="pbTDMfH8EUxO7m3o3MC2Z3bwlOtNHpP0"
-echo 'export SH_CLIENT_ID="7ee72987-ddf9-47b5-b224-5785476d6ac7"' >> ~/.bashrc
-echo 'export SH_CLIENT_SECRET="pbTDMfH8EUxO7m3o3MC2Z3bwlOtNHpP0"' >> ~/.bashrc
+export SH_CLIENT_ID="<YOUR_SH_CLIENT_ID>"
+export SH_CLIENT_SECRET="<YOUR_SH_CLIENT_SECRET>"
+echo 'export SH_CLIENT_ID="<YOUR_SH_CLIENT_ID>"' >> ~/.bashrc
+echo 'export SH_CLIENT_SECRET="YOUR_SH_CLIENT_SECRET"' >> ~/.bashrc
 source ~/.bashrc
 conda activate s2lc
 
 7. Download Dataset
-
 * Sentinel data: python src/data/download_sentinel.py small --workers 1 --frequency AS
-# AttributeError: 'Namespace' object has no attribute 'labels'
+
 * Labels: python src/data/download_labels.py small osm-multiclass --workers 1
-# TypeError: features_from_bbox() got an unexpected keyword argument 'north'
+
 # FileNotFoundError: [Errno 2] No such file or directory: '/home/bitdev/sentinel2-landcover-classification/logs/download.log'
 
 Error fixing:
-
 (a) Create logs folder
 mkdir -p logs
 (b) Fix OSMnx version
@@ -130,31 +122,21 @@ with: except Exception:
 
 Then run: python src/data/download_labels.py small osm-multiclass --workers 1
 
-# 100% 6/6 Collected 5 label segments
 
 8. Training script
 
 python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --weighted-loss --wandb --type debug
 
-# Why didin't use the training script running command from README file?
-# --bs 32 --epochs 30. On your system (8GB RAM, no GPU):
---bs 32 → will crash (out of memory)
---epochs 30 → very slow (hours/days)
+# Possible errors and fix
 
 Error1: TypeError: 'required' is an invalid argument for positionals
 Fix: In nano file 
 Replace: parser.add_argument("aoi", type=str, required=True, choices=list(AOIs))
 With: parser.add_argument("aoi", type=str, choices=list(AOIs))
-#Should remove in 3 lines
 
 Error2: 1 label missing error
 Fix: Re-download labels
 python src/data/download_labels.py small osm-multiclass --workers 1 --overwrite
-
-# Still collected 5 labels only
-
-Fix: Remove 1 sentinel 0_5.tif
-Inside sentinel folder: rm 0_5.tif
 
 Error3: Need dataset normalization stats (mean & std)
 Fix: Just change the command to
