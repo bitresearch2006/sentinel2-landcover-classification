@@ -1,73 +1,125 @@
 ## Sentinel-2 Landcover Classification (wip)
 
-This repository contains code to train landcover classification models on Sentinel-2 data.
-The current pipeline allows for training a U-Net model with an EfficientNet backbone on [Sentinel-2 L2A data from sentinelhub](https://docs.sentinel-hub.com/api/latest/data/sentinel-2-l2a/).
-Labels can be fetched from [OpenStreetMap](https://www.openstreetmap.org) all over the world, or from the [CNES Land Cover dataset](https://collections.sentinel-hub.com/cnes-land-cover-map/) for France.
-Finetuning Prithvi is WIP, as well as unsupervised pre-training for the U-Net and the Prithvi model.
+1. Download miniconda
 
-The project was initially developed as part of a diploma-project at [HTL-Spengergasse](https://www.spengergasse.at/) in cooperation with [EOX IT Services](https://eox.at/) and supported by the [ESA Network of Resources Initiative](https://eo4society.esa.int/network-of-resources/).
-Team: [Maximilian Wolf](https://github.com/MaxWolf-01), [Luis Kalckstein](https://www.linkedin.com/in/luis-kalckstein/), [Lilia Gerber](https://www.linkedin.com/in/lilia-gerber-005370202/), [Dominik Fluch](https://www.linkedin.com/in/dominik-fluch-895993205/),  [Tobias Lendl](https://www.linkedin.com/in/tobias-lendl/)
+wsl
+cd ~
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh #Installation completed: ‘Miniconda3-latest-Linux-x86_64.sh’ saved [162067098/162067098]
+bash Miniconda3-latest-Linux-x86_64.sh
 
-## Setup
+2. Repo cloning 
 
-```bash
-git clone git@github.com:MaxWolf-01/sentinel2-landcover-classification.git
+git clone https://github.com/MaxWolf-01/sentinel2-landcover-classification.git
 cd sentinel2-landcover-classification
-conda create -n s2lc python="3.10"
+
+3. Create env
+
+conda create -n s2lc python=3.10
 conda activate s2lc
+
+4. Install req
+
+pip install --upgrade pip
 pip install -r requirements.txt
-```
+pip freeze > installed_requirements.txt
 
-Before you can run any scripts from the root dir, you will need to:
-
-```bash
+5. Set PYTHONPATH (IMPORTANT)
+ 
 export PYTHONPATH="$PYTHONPATH:$(pwd)"
-```
+Make it permanent:
+echo 'export PYTHONPATH="$PYTHONPATH:$(pwd)"' >> ~/.bashrc
 
-To download the training data, run ``src/data/download_sentinel.py`` and ``src/data/download_labels.py`` with the desired parameters.
-For more information, run the scripts with the ``--help`` flag or check the documentation in the source code.
-Configs for the data download, such as bands, resolution, timespan, evalscripts and pre-defined areas of interest can be found in ``src/configs/data_config.py``.
+# Important:  conda activate s2lc (Always activate in new terminal)
 
-Example:
-```bash
-python src/data/download_sentinel.py at --workers 2 --frequency QS  #  downloads a Sentinel-2 image for Austria every quarter per label
-python src/data/download_labels.py at osm-multiclass --workers 4
-```
-Downloads can be interrupted and resumed by adding the `--resume` flag.
-For re-downloading, use the `--overwrite` flag.
+6. Setup Sentinel Hub Credentials
 
-Visualize the downloaded data with:
-```bash
-python src/data/plotting.py at osm-multiclass
-```
+After getting client ID and secret
 
-Once you have the desired data, run the training script with the desired config, e.g.:
-```bash
-python src/train_segmentation.py at osm-multiclass efficientnet-unet-b5 --bs 32 --epochs 30 --loss-type focal --weighted-loss --name "wandb-run-name"  # disable wandb with "--wandb"
-```
+export SH_CLIENT_ID="7ee72987-ddf9-47b5-b224-5785476d6ac7"
+export SH_CLIENT_SECRET="pbTDMfH8EUxO7m3o3MC2Z3bwlOtNHpP0"
+echo 'export SH_CLIENT_ID="7ee72987-ddf9-47b5-b224-5785476d6ac7"' >> ~/.bashrc
+echo 'export SH_CLIENT_SECRET="pbTDMfH8EUxO7m3o3MC2Z3bwlOtNHpP0"' >> ~/.bashrc
+source ~/.bashrc
+conda activate s2lc
 
-Flags like `--type debug` set presets for a batch size of 1, no logger, compiling, etc.
+7. Download Dataset
 
-To use Prithvi, download the pretrained weights of the Prithvi foundation model from Hugging Face:
+* Sentinel data: python src/data/download_sentinel.py small --workers 1 --frequency AS
+# AttributeError: 'Namespace' object has no attribute 'labels'
+* Labels: python src/data/download_labels.py small osm-multiclass --workers 1
+# TypeError: features_from_bbox() got an unexpected keyword argument 'north'
+# FileNotFoundError: [Errno 2] No such file or directory: '/home/bitdev/sentinel2-landcover-classification/logs/download.log'
 
-```bash
-curl -L "https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M/resolve/main/Prithvi_100M.pt?download=true" -o "weights/Prithvi_100M.pt"
-```
+Error fixing:
 
-### Contributer Infos
+(a) Create logs folder
+mkdir -p logs
+(b) Fix OSMnx version
+pip install osmnx==1.3.0
+(c) Reactivate env
+conda deactivate
+conda activate s2lc
 
-Before commiting, make sure to
+Run again: python src/data/download_labels.py small osm-multiclass --workers 1
+# Error 1:
+module 'osmnx' has no attribute 'features_from_bbox'
 
-```bash
-pip install pre-commit
-pre-commit install
-```
+#Error 2:
+osmnx._errors has no attribute 'InsufficientResponseError'
 
-Or run `pre-commit run --all-files` to check manually.
+Fix:
+(a) Remove current OSMnx
+pip uninstall osmnx -y
+(b) Install correct version
+pip install osmnx==1.2.2
 
-To log runs to the wandb team workspace, add the name of the wandb entity in the `.env` file as `WANDB_ENTITY`.
+Open: nano src/data/download_labels.py
+Replace: osm_data = ox.features_from_bbox( 
+with: osm_data = ox.geometries_from_bbox(
 
-## Acknowledgements
+Replace: except ox._errors.InsufficientResponseError:
+with: except Exception:
 
-- The repository draws inspiration from the [HLS Foundation](https://github.com/nasa-impact/hls-foundation-os) repository and uses the [IBM NASA Geospatial](https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M) model (Prithvi).
-- The EfficientNet-Unet implementation is based on the [EfficientNet-PyTorch](https://github.com/zhoudaxia233/EfficientUnet-PyTorch) repository.
+Then run: python src/data/download_labels.py small osm-multiclass --workers 1
+
+# 100% 6/6 Collected 5 label segments
+
+8. Training script
+
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --weighted-loss --wandb --type debug
+
+# Why didin't use the training script running command from README file?
+# --bs 32 --epochs 30. On your system (8GB RAM, no GPU):
+--bs 32 → will crash (out of memory)
+--epochs 30 → very slow (hours/days)
+
+Error1: TypeError: 'required' is an invalid argument for positionals
+Fix: In nano file 
+Replace: parser.add_argument("aoi", type=str, required=True, choices=list(AOIs))
+With: parser.add_argument("aoi", type=str, choices=list(AOIs))
+#Should remove in 3 lines
+
+Error2: 1 label missing error
+Fix: Re-download labels
+python src/data/download_labels.py small osm-multiclass --workers 1 --overwrite
+
+# Still collected 5 labels only
+
+Fix: Remove 1 sentinel 0_5.tif
+Inside sentinel folder: rm 0_5.tif
+
+Error3: Need dataset normalization stats (mean & std)
+Fix: Just change the command to
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --weighted-loss --wandb --type debug --recompute-mean-std (Only once with --recompute-mean-std) 
+
+Error4: gamma = None
+Fix: Add one parameter
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --focal-loss-gamma 2 --weighted-loss --wandb --type debug
+
+# TRAINING COMPLETED!!!
+
+
+
+
+
+
