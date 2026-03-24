@@ -71,3 +71,107 @@ To log runs to the wandb team workspace, add the name of the wandb entity in the
 
 - The repository draws inspiration from the [HLS Foundation](https://github.com/nasa-impact/hls-foundation-os) repository and uses the [IBM NASA Geospatial](https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M) model (Prithvi).
 - The EfficientNet-Unet implementation is based on the [EfficientNet-PyTorch](https://github.com/zhoudaxia233/EfficientUnet-PyTorch) repository.
+
+# Small Training
+
+1. Download miniconda
+wsl
+cd ~
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh 
+bash Miniconda3-latest-Linux-x86_64.sh
+
+2. Repo cloning 
+git clone https://github.com/MaxWolf-01/sentinel2-landcover-classification.git
+cd sentinel2-landcover-classification
+
+3. Create env
+conda create -n s2lc python=3.10
+conda activate s2lc
+
+4. Install req
+pip install -r requirements.txt
+pip freeze > installed_requirements.txt
+
+5. Set PYTHONPATH (IMPORTANT)
+ export PYTHONPATH="$PYTHONPATH:$(pwd)"
+# Make it permanent:
+echo 'export PYTHONPATH="$PYTHONPATH:$(pwd)"' >> ~/.bashrc
+# Important:  conda activate s2lc (Always activate in new terminal)
+
+6. Setup Sentinel Hub Credentials (After getting client ID and secret)
+export SH_CLIENT_ID="<YOUR_SH_CLIENT_ID>"
+export SH_CLIENT_SECRET="<YOUR_SH_CLIENT_SECRET>"
+echo 'export SH_CLIENT_ID="<YOUR_SH_CLIENT_ID>"' >> ~/.bashrc
+echo 'export SH_CLIENT_SECRET="YOUR_SH_CLIENT_SECRET"' >> ~/.bashrc
+source ~/.bashrc
+conda activate s2lc
+
+7. Download Dataset
+* Sentinel data: python src/data/download_sentinel.py small --workers 1 --frequency AS
+
+* Labels: python src/data/download_labels.py small osm-multiclass --workers 1
+
+# FileNotFoundError: [Errno 2] No such file or directory: '/home/bitdev/sentinel2-landcover-classification/logs/download.log'
+
+Error fixing:
+(a) Create logs folder
+mkdir -p logs
+(b) Fix OSMnx version
+pip install osmnx==1.3.0
+(c) Reactivate env
+conda deactivate
+conda activate s2lc
+
+Run again: python src/data/download_labels.py small osm-multiclass --workers 1
+# Error 1:
+module 'osmnx' has no attribute 'features_from_bbox'
+
+#Error 2:
+osmnx._errors has no attribute 'InsufficientResponseError'
+
+Fix:
+(a) Remove current OSMnx
+pip uninstall osmnx -y
+(b) Install correct version
+pip install osmnx==1.2.2
+
+Open: nano src/data/download_labels.py
+Replace: osm_data = ox.features_from_bbox( 
+with: osm_data = ox.geometries_from_bbox(
+
+Replace: except ox._errors.InsufficientResponseError:
+with: except Exception:
+
+Then run: python src/data/download_labels.py small osm-multiclass --workers 1
+
+8. Training script
+
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --weighted-loss --wandb --type debug
+
+# Possible errors and fix
+
+Error1: TypeError: 'required' is an invalid argument for positionals
+Fix: In nano file 
+Replace: parser.add_argument("aoi", type=str, required=True, choices=list(AOIs))
+With: parser.add_argument("aoi", type=str, choices=list(AOIs))
+
+Error2: 1 label missing error
+Fix: Re-download labels
+python src/data/download_labels.py small osm-multiclass --workers 1 --overwrite
+
+Error3: Need dataset normalization stats (mean & std)
+Fix: Just change the command to
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --weighted-loss --wandb --type debug --recompute-mean-std (Only once with --recompute-mean-std) 
+
+Error4: gamma = None
+Fix: Add one parameter
+python src/train_segmentation.py small osm-multiclass efficientnet-unet-b5 --bs 2 --epochs 5 --loss-type focal --focal-loss-gamma 2 --weighted-loss --wandb --type debug
+
+# Training Completed!!!
+
+
+
+
+
+
+
